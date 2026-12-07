@@ -1,9 +1,9 @@
 # Swarm Bee Redirect
 
 A browser extension that opens Swarm sites through your own Bee node instead of
-a web proxy. It is built for Chromium-based browsers and tested in Brave and
-Chromium; Chrome and Edge use the same extension platform. There is no Firefox
-version.
+a web proxy. The same `extension` folder works in Chromium-based browsers and in
+Firefox. It is tested in Brave, Chromium and Firefox; Chrome and Edge use the
+same extension platform as Chromium.
 
 | You type, click or follow | The tab ends up at |
 | --- | --- |
@@ -17,6 +17,8 @@ Path, query and `#fragment` are carried over.
 
 ## Install
 
+### Chrome, Chromium, Brave, Edge (version 121 or later)
+
 1. Open `chrome://extensions` (or `brave://extensions`).
 2. Switch on **Developer mode**.
 3. Click **Load unpacked** and choose the `extension` folder of this project.
@@ -29,14 +31,50 @@ works with any setting, but it is cleaner switched off:
 `brave://settings/web3` → *Resolve Ethereum Name Service (ENS) domain names* →
 **Disabled**.
 
+### Firefox (version 140 or later)
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…** and choose `extension/manifest.json`.
+
+A temporary add-on is removed when Firefox closes. Release versions of Firefox
+install an add-on for good only when Mozilla has signed it, which this project
+has not had done yet. To get a signed package, zip the *contents* of the
+`extension` folder and submit the file at
+[addons.mozilla.org](https://addons.mozilla.org/developers/), either for the
+public listing or for distributing it yourself.
+
+To make Firefox treat a typed `name.eth` as an address instead of searching for
+it, open `about:config` and add the boolean setting
+`browser.fixup.domainsuffixwhitelist.eth` with the value `true`.
+
 ## Use
 
-- **Address bar:** type `name.eth`, `name.eth/`, or `bzz://name.eth`. Browsers
-  treat the first and last as a web search; the extension replaces the search
-  page with the site. Typing `name.eth/` with the slash skips the search.
-- **Keyword:** type `bzz`, press Tab, then a name, `bzz://` address or reference.
+- **Address bar:** type `name.eth`, `name.eth/`, or `bzz://name.eth`. See the
+  table below for which of these the browser searches the web for first.
+- **Keyword:** type `bzz`, a space, then a name, `bzz://` address or reference.
 - **Toolbar button:** a box for the same, plus whether your Bee node answers.
 - **Links:** `bzz://` links on web pages work, and so do links to web proxies.
+
+### Typed text that the browser searches for
+
+The address bar decides by itself whether text is an address or a search, before
+any extension is asked. It goes by built-in lists of domain endings and schemes,
+and an extension cannot add `.eth` or `bzz:` to them. When the browser decides
+"search", the text goes to your search engine; the extension then replaces the
+results page with the site.
+
+| Typed | Chromium, Chrome | Brave | Firefox |
+| --- | --- | --- | --- |
+| `name.eth` | searched first | opens directly | searched first |
+| `bzz://name.eth` | searched first | searched first | opens directly |
+| `name.eth/` or `http://name.eth` | opens directly | opens directly | opens directly |
+| `bzz name.eth` (the keyword) | opens directly | opens directly | opens directly |
+
+So the trailing slash and the keyword never reach a search engine. Chromium also
+remembers a name once it has been opened as an address, and offers it as an
+address from then on. For Firefox, see the `about:config` setting under
+[Install](#install). Switch off *catch typed names* in the options if you want
+such searches left alone.
 
 ### Web proxies
 
@@ -96,15 +134,28 @@ The *keep the name* option gives `…/bzz/name.eth/` anyway when Bee can resolve
 - `webNavigation`: to notice a typed name that became a search, and `bzz://`
   addresses the browser could not open.
 
+If addresses stop being redirected, the extension has probably lost its host
+access (Firefox: `about:addons` → the extension → *Permissions*; Chromium: the
+extension's *Site access* setting). Pressing **Save** in the options asks for it
+again.
+
+For Firefox, the manifest declares that the extension transmits *browsing
+activity*: the `.eth` names you open go to the Ethereum RPC endpoints for the
+lookup. Nothing is sent to the author of the extension.
+
 ## Tests
 
 ```sh
-npm test            # unit tests, no network
-npm run test:e2e    # real headless browser; needs Bee on localhost:1633 and internet
+npm test                    # unit tests, no network
+npm run test:e2e            # headless Brave; needs Bee on localhost:1633 and internet
+npm run test:e2e:firefox    # the same scenarios in headless Firefox
 ```
 
-`BROWSER=/path/to/browser` picks the browser for the end-to-end run (Brave by
-default); see the top of `test/e2e/run.mjs` for the other switches.
+`BROWSER=/path/to/browser` picks another browser for the end-to-end run; see the
+top of `test/e2e/run.mjs` for the other switches. Chromium-based browsers are
+driven over the DevTools protocol, where the address bar is out of reach, so
+typed text is imitated there. Firefox is driven over Marionette, and there the
+text really is typed into the address bar.
 
 ## Licence
 

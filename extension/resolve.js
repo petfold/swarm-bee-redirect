@@ -6,6 +6,7 @@ import { getSettings, saveSettings, effectiveProxyMode, setSessionProxyChoice } 
 import { parseTarget, proxyHostOf, beeUrlFor } from './lib/target.js';
 import { lookupContenthash } from './lib/ens.js';
 import { syncRules, allowHostForSession, allowOnce } from './lib/rules.js';
+import { beeHealth, beeServesName } from './lib/bee.js';
 
 const LOOKUP_TTL_MS = 5 * 60_000;
 const BEE_NAME_TTL_MS = 10 * 60_000;
@@ -66,26 +67,6 @@ async function cached(key, ttlMs, compute) {
   return value;
 }
 
-async function beeReachable(bee) {
-  try {
-    // no-cors: only "did anything answer" matters, and it works for any Bee address.
-    await fetch(`${bee}/health`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(2500) });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Whether Bee's own ENS resolver can serve this name (it cannot for every .eth name). */
-async function beeResolvesName(bee, name) {
-  try {
-    const response = await fetch(beeUrlFor(bee, name), { method: 'HEAD', signal: AbortSignal.timeout(8000) });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
 /** Leaves the next navigation of this tab to the web proxy, then goes there. */
 async function continueToProxy(url) {
   const host = new URL(url).hostname;
@@ -127,7 +108,7 @@ async function main() {
   };
 
   show({ title: `Opening ${label}`, detail: isName ? 'Looking up the name in ENS…' : 'Contacting your Bee node…' });
-  const beeCheck = beeReachable(bee);
+  const beeCheck = beeHealth().then((health) => health.reachable);
 
   let lookup = { protocol: 'swarm', hash: target.id };
   if (isName) {
@@ -167,7 +148,7 @@ async function main() {
   const openInBee = async () => {
     let id = lookup.hash;
     if (isName && settings.keepName) {
-      const byName = await cached(`beeName:${target.id}`, BEE_NAME_TTL_MS, () => beeResolvesName(bee, target.id));
+      const byName = await cached(`beeName:${target.id}`, BEE_NAME_TTL_MS, () => beeServesName(target.id));
       if (byName) id = target.id;
     }
     location.replace(beeUrlFor(bee, id, target.rest));

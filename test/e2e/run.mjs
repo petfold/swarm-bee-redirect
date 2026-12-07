@@ -1,18 +1,18 @@
 // End-to-end check of the unpacked extension in a real, headless browser.
 //
-//   npm run test:e2e                      (Brave, or BROWSER=/path/to/chromium)
+//   npm run test:e2e                      Brave
+//   BROWSER=firefox npm run test:e2e      Firefox
+//   BROWSER=chromium PROFILE_BASE=$HOME/snap/chromium/common npm run test:e2e
 //
 // Needs a Bee node on http://localhost:1633 and internet access: it resolves
 // real ENS names (meinhard.eth, ethonswarm.eth, vitalik.eth) and visits real
-// web proxies. Set SHOTS=/some/dir to keep screenshots of the extension pages.
-// A snap-packaged browser cannot see /tmp; give it a profile location it can
-// reach, e.g. BROWSER=chromium PROFILE_BASE=$HOME/snap/chromium/common
+// web proxies. Set SHOTS=/some/dir to keep screenshots of the extension pages,
+// ONLY="part of a scenario name" to run just the scenarios that match.
+// PROFILE_BASE is where the throw-away browser profile goes; a snap-packaged
+// Chromium cannot see /tmp and needs the folder shown above.
 
-import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lookupContenthash } from '../../extension/lib/ens.js';
@@ -39,12 +39,6 @@ function refToCid(ref) {
 const MEINHARD_CID = refToCid(MEINHARD_REF);
 if (cidToRef(MEINHARD_CID) !== MEINHARD_REF) throw new Error('CID round trip failed');
 
-// Chrome derives an unpacked extension's id from its absolute path.
-const EXTENSION_ID = [...createHash('sha256').update(EXTENSION_DIR).digest().subarray(0, 16)]
-  .map((byte) => String.fromCharCode(97 + (byte >> 4)) + String.fromCharCode(97 + (byte & 15)))
-  .join('');
-const page = (file) => `chrome-extension://${EXTENSION_ID}/${file}`;
-
 // ------------------------------------------------------------- local pages
 
 const server = createServer((request, response) => {
@@ -59,80 +53,18 @@ const LOCAL = `http://127.0.0.1:${server.address().port}`;
 
 // ------------------------------------------------------------------ browser
 
-const profile = mkdtempSync(join(process.env.PROFILE_BASE ?? tmpdir(), 'swarm-bee-redirect-'));
-// Brave only: its own ENS setting (brave://settings/web3). 0 = ask (default), 1 = disabled, 3 = enabled.
-if (process.env.BRAVE_ENS) {
-  writeFileSync(join(profile, 'Local State'), JSON.stringify({ brave: { ens: { resolve_method: Number(process.env.BRAVE_ENS) } } }));
-}
-const browser = spawn(
-  BROWSER,
-  [
-    '--headless=new',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    `--load-extension=${EXTENSION_DIR}`,
-    '--disable-features=DisableLoadExtensionCommandLineSwitch',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--window-size=900,700',
-    'about:blank',
-  ],
-  // Own process group: the command may be a wrapper script, and the real browser must go too.
-  { stdio: 'ignore', detached: true },
-);
-const browserGone = new Promise((done) => browser.once('exit', done));
-
-/** Asks the browser to quit, then makes sure nothing of it is left running. */
-async function closeBrowser() {
-  await Promise.race([send('Browser.close').catch(() => {}), sleep(2000)]);
-  await Promise.race([browserGone, sleep(3000)]);
-  try {
-    process.kill(-browser.pid, 'SIGKILL');
-  } catch {
-    // the whole group has already exited
-  }
-}
-
-const portFile = join(profile, 'DevToolsActivePort');
-for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
-const [port, path] = readFileSync(portFile, 'utf8').trim().split('\n');
-const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
-await new Promise((done, fail) => {
-  socket.onopen = done;
-  socket.onerror = fail;
+const { launch } = await import(/firefox/i.test(BROWSER) ? './firefox.mjs' : './chromium.mjs');
+const browser = await launch({
+  command: BROWSER,
+  extensionDir: EXTENSION_DIR,
+  profileBase: process.env.PROFILE_BASE,
+  searchBase: `${LOCAL}/search?q=`,
+  braveEns: process.env.BRAVE_ENS,
+}).catch((error) => {
+  console.error(`Could not start ${BROWSER}: ${error.message}`);
+  process.exit(1);
 });
-
-let nextId = 0;
-const waiting = new Map();
-socket.onmessage = ({ data }) => {
-  const message = JSON.parse(data);
-  const entry = waiting.get(message.id);
-  if (!entry) return;
-  waiting.delete(message.id);
-  if (message.error) entry.fail(new Error(`${entry.method}: ${message.error.message}`));
-  else entry.done(message.result);
-};
-const send = (method, params = {}, sessionId) =>
-  new Promise((done, fail) => {
-    const id = ++nextId;
-    waiting.set(id, { done, fail, method });
-    socket.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-
-async function openTab(url = 'about:blank') {
-  const { targetId } = await send('Target.createTarget', { url });
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  await send('Page.enable', {}, sessionId);
-  return { targetId, sessionId };
-}
-const info = async (tab) => (await send('Target.getTargetInfo', { targetId: tab.targetId })).targetInfo;
-const go = (tab, url, transitionType) => send('Page.navigate', { url, ...(transitionType && { transitionType }) }, tab.sessionId);
-
-async function evaluate(tab, expression) {
-  const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, tab.sessionId);
-  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-  return result.value;
-}
+const { page, go, type, info, evaluate, click } = browser;
 
 /** Waits until the tab's URL and title satisfy `test`; returns them, or the last state seen on timeout. */
 async function settle(tab, test, timeoutMs = 45_000) {
@@ -144,25 +76,20 @@ async function settle(tab, test, timeoutMs = 45_000) {
     if (state.ok) {
       await sleep(400); // must still hold once things calm down
       const again = await info(tab);
-      if (test(again)) return { url: again.url, title: again.title, ok: true };
+      if (test(again)) return { ...again, ok: true };
     }
     await sleep(150);
   } while (Date.now() < deadline);
   return state;
 }
 
-async function clickLink(tab, selector) {
-  const { x, y } = await evaluate(tab, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }, tab.sessionId);
-}
 const pressButton = (tab, label) =>
   evaluate(tab, `[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
 
 let shot = 0;
-async function screenshot(tab, name) {
+async function screenshot(tab, name, viewport) {
   if (!process.env.SHOTS) return;
-  const { data } = await send('Page.captureScreenshot', { format: 'png' }, tab.sessionId);
-  writeFileSync(join(process.env.SHOTS, `${String(++shot).padStart(2, '0')}-${name}.png`), Buffer.from(data, 'base64'));
+  writeFileSync(join(process.env.SHOTS, `${String(++shot).padStart(2, '0')}-${name}.png`), await browser.screenshot(tab, viewport));
 }
 
 // -------------------------------------------------------------- test helpers
@@ -176,7 +103,7 @@ const describe = (state) => `ended at ${state.url} ("${state.title}")`;
 const atBee = (id, rest = '/') => ({ url }) => url === `${BEE}/bzz/${id}${rest}`;
 const isAsk = ({ title }) => title === 'Replace proxy links with direct Bee calls?';
 
-const admin = await openTab();
+const admin = await browser.openTab();
 for (let i = 0; i < 50; i++) {
   await go(admin, page('options.html'));
   if ((await settle(admin, ({ title }) => title === 'Swarm Bee Redirect options', 1000)).ok) break;
@@ -196,21 +123,22 @@ async function reset(overrides = {}) {
 }
 
 async function scenario(name, run) {
-  const tab = await openTab();
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  const tab = await browser.openTab();
   try {
     await run(tab);
   } catch (error) {
     check(name, false, error.stack);
   } finally {
-    await send('Target.closeTarget', { targetId: tab.targetId }).catch(() => {});
+    await browser.closeTab(tab);
   }
 }
 
 // ----------------------------------------------------------------- scenarios
 
 try {
-  const version = await send('Browser.getVersion');
-  console.log(`${version.product}, extension ${EXTENSION_ID}\n`);
+  console.log(`${browser.product}, extension ${browser.extensionId}`);
+  console.log(`address bar: ${browser.realAddressBar ? 'real typing' : 'imitated (a search page marked as generated from typed text)'}\n`);
 
   await reset();
   const rules = await inExtension('chrome.declarativeNetRequest.getDynamicRules().then((rules) => rules.map((rule) => rule.id).sort())');
@@ -237,7 +165,7 @@ try {
   await scenario('bzz:// link on a web page', async (tab) => {
     await go(tab, `${LOCAL}/links.html`);
     await settle(tab, ({ title }) => title === 'Links');
-    await clickLink(tab, '#bzz');
+    await click(tab, '#bzz');
     const state = await settle(tab, atBee(MEINHARD_REF));
     check('clicking <a href="bzz://meinhard.eth/"> opens from Bee', state.ok, describe(state));
   });
@@ -255,15 +183,15 @@ try {
   });
 
   await scenario('address-bar text that became a search', async (tab) => {
-    await go(tab, `${LOCAL}/search?q=bzz%3A%2F%2Fmeinhard.eth`, 'generated');
+    await type(tab, 'bzz://meinhard.eth');
     let state = await settle(tab, atBee(MEINHARD_REF));
-    check('typed "bzz://meinhard.eth" (search page) opens from Bee', state.ok, describe(state));
+    check('typed "bzz://meinhard.eth" opens from Bee', state.ok, describe(state));
 
-    await go(tab, `${LOCAL}/search?q=meinhard.eth`, 'generated');
-    state = await settle(tab, atBee(MEINHARD_REF));
-    check('typed "meinhard.eth" (search page) opens from Bee', state.ok, describe(state));
+    await type(tab, 'ethonswarm.eth');
+    state = await settle(tab, atBee(ETHONSWARM_REF));
+    check('typed "ethonswarm.eth" opens from Bee', state.ok, describe(state));
 
-    await go(tab, `${LOCAL}/search?q=meinhard.eth`, 'link');
+    await go(tab, `${LOCAL}/search?q=meinhard.eth`);
     await sleep(2500);
     state = await info(tab);
     check('an ordinary search for "meinhard.eth" is left alone', state.url === `${LOCAL}/search?q=meinhard.eth`, describe(state));
@@ -377,23 +305,69 @@ try {
     check('a proxy link quietly stays on the proxy', state.ok, describe(state));
   });
 
+  await scenario('a tab that last showed a public site', async (tab) => {
+    // Firefox guards requests from such a tab to this computer with a permission prompt.
+    await reset();
+    await go(tab, 'https://example.com/');
+    await settle(tab, ({ title }) => title === 'Example Domain');
+    await go(tab, page('resolve.html') + '?open=meinhard.eth');
+    const state = await settle(tab, atBee(MEINHARD_REF));
+    check('a name opened in a tab that last showed a public site reaches Bee', state.ok, describe(state));
+  });
+
+  if (browser.realAddressBar) {
+    await scenario('more address-bar input', async (tab) => {
+      await reset();
+      await type(tab, 'bzz meinhard.eth');
+      let state = await settle(tab, atBee(MEINHARD_REF));
+      check('typed "bzz meinhard.eth" (the extension\'s keyword) opens from Bee', state.ok, describe(state));
+      await type(tab, 'ethonswarm.eth/');
+      state = await settle(tab, atBee(ETHONSWARM_REF));
+      check('typed "ethonswarm.eth/" (an address, not a search) opens from Bee', state.ok, describe(state));
+    });
+  }
+
+  await scenario('options page', async (tab) => {
+    // Saving asks the browser for access to the hosts in the settings. Nothing can answer a browser
+    // prompt here, so use an RPC endpoint on a host the extension has access to from the start.
+    await reset({ rpcUrls: ['http://localhost:8545/'] });
+    await go(tab, page('options.html'));
+    await settle(tab, ({ title }) => title === 'Swarm Bee Redirect options');
+    await evaluate(tab, 'void (document.getElementById("proxyMode").value = "bee")');
+    await click(tab, '#form button.primary'); // a real click: the browser grants host access only inside one
+    let message = '';
+    for (let i = 0; i < 40 && !message; i++) {
+      await sleep(250);
+      message = await evaluate(tab, 'document.getElementById("message").textContent');
+    }
+    const saved = await inExtension('chrome.storage.local.get("proxyMode").then((s) => s.proxyMode ?? null)');
+    check('Save stores the settings', message === 'Saved.' && saved === 'bee', `message: "${message}", saved proxyMode: ${saved}`);
+  });
+
+  await scenario('popup', async (tab) => {
+    await reset();
+    await go(tab, page('popup.html'));
+    await settle(tab, ({ title }) => title === 'Swarm Bee Redirect');
+    let status = '';
+    for (let i = 0; i < 40 && !/^Bee|^No Bee/.test(status); i++) {
+      await sleep(250);
+      status = await evaluate(tab, 'document.getElementById("status").textContent');
+    }
+    check('the popup reports the running Bee node', /^Bee \d+\.\d+\.\d+ is running at http:\/\/localhost:1633\.$/.test(status), `status: "${status}"`);
+    await screenshot(tab, 'popup', { width: 340, height: 230 });
+  });
+
   await reset();
   if (process.env.SHOTS) {
     await go(admin, page('options.html'));
     await settle(admin, ({ title }) => title === 'Swarm Bee Redirect options');
     await screenshot(admin, 'options');
-    await send('Emulation.setDeviceMetricsOverride', { width: 340, height: 230, deviceScaleFactor: 1, mobile: false }, admin.sessionId);
-    await go(admin, page('popup.html'));
-    await settle(admin, ({ title }) => title === 'Swarm Bee Redirect');
-    await sleep(800);
-    await screenshot(admin, 'popup');
   }
+} catch (error) {
+  check('the test run itself', false, error.stack);
 } finally {
   console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
-  await closeBrowser();
-  socket.close();
+  await browser.close();
   server.close();
-  await sleep(300);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   process.exit(failures ? 1 : 0);
 }

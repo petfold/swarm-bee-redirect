@@ -54,6 +54,7 @@ function read() {
 function neededOrigins(settings) {
   const { sub, path } = splitGateways(settings.gateways);
   return [
+    '*://*.eth/*',
     ...sub.map((host) => `*://*.${host}/*`),
     ...path.map((host) => `*://${host}/*`),
     ...[settings.beeUrl, ...settings.rpcUrls].map((url) => `${new URL(url).protocol}//${new URL(url).hostname}/*`),

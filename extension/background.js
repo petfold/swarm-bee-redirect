@@ -1,6 +1,6 @@
 import { getSettings, openerUrl } from './lib/settings.js';
 import { syncRules, clearAllowOnce } from './lib/rules.js';
-import { typedTargetFromSearch } from './lib/target.js';
+import { typedTargetFromSearch, parseTarget, beeUrlFor } from './lib/target.js';
 
 // ---------------------------------------------------------- redirect rules
 
@@ -9,8 +9,16 @@ chrome.runtime.onStartup.addListener(() => syncRules());
 
 // ------------------------------------------------- "bzz" address-bar keyword
 
-chrome.omnibox.onInputStarted.addListener(() => {
-  chrome.omnibox.setDefaultSuggestion({ description: 'Open <match>%s</match> through your Bee node' });
+// Chromium takes markup and puts the typed text in place of %s; Firefox shows the description as it is.
+const plainSuggestions = chrome.runtime.getURL('').startsWith('moz-extension:');
+const suggest = (text) =>
+  chrome.omnibox.setDefaultSuggestion({
+    description: plainSuggestions ? `Open ${text || 'an address'} through your Bee node` : 'Open <match>%s</match> through your Bee node',
+  });
+
+chrome.omnibox.onInputStarted.addListener(() => suggest(''));
+chrome.omnibox.onInputChanged.addListener((text) => {
+  if (plainSuggestions) suggest(text.trim());
 });
 
 chrome.omnibox.onInputEntered.addListener((text, disposition) => {
@@ -78,8 +86,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // ----------------------------------------------------- bzz:// navigations
 //
 // No browser can load the bzz: scheme, so an attempt to go to such an address
-// always ends in an error: Chromium drops it, Brave shows its own ENS page or a
-// DNS error. Whatever the error, take the tab over and open the address in Bee.
+// always ends in an error: Chromium and Firefox drop it, Brave shows its own ENS
+// page or a DNS error. Whatever the error, take the tab over and open the address in Bee.
 // (Clicks on bzz:// links never get this far; content.js handles them first.)
 
 chrome.webNavigation.onErrorOccurred.addListener(
@@ -97,4 +105,46 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   const url = openerUrl(message.href);
   if (message.newTab) chrome.tabs.create({ url, index: sender.tab.index + 1, openerTabId: sender.tab.id });
   else chrome.tabs.update(sender.tab.id, { url });
+});
+
+// ------------------------------------------------ questions for the Bee node
+//
+// The extension's own pages ask here instead of calling Bee themselves; lib/bee.js
+// says why. The node's address comes from the settings, never from the message.
+
+const fromOwnPage = (sender) => sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL(''));
+
+async function beeHealth(bee) {
+  const options = () => ({ cache: 'no-store', signal: AbortSignal.timeout(2500) });
+  try {
+    const { version } = await (await fetch(`${bee}/health`, options())).json();
+    return { reachable: true, version: typeof version === 'string' ? version : null };
+  } catch (error) {
+    if (error.name === 'TimeoutError') return { reachable: false, version: null };
+  }
+  try {
+    // The answer could not be read (no access to this host, or not Bee's JSON). Did anything answer at all?
+    await fetch(`${bee}/health`, { ...options(), mode: 'no-cors' });
+    return { reachable: true, version: null };
+  } catch {
+    return { reachable: false, version: null };
+  }
+}
+
+async function beeServesName(bee, name) {
+  if (parseTarget(name, [])?.kind !== 'ens') return false;
+  try {
+    return (await fetch(beeUrlFor(bee, name), { method: 'HEAD', signal: AbortSignal.timeout(8000) })).ok;
+  } catch {
+    return false;
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  const answer = { 'bee-health': beeHealth, 'bee-serves-name': (bee) => beeServesName(bee, String(message.name)) }[message?.type];
+  if (!answer || !fromOwnPage(sender)) return;
+  getSettings()
+    .then((settings) => answer(settings.beeUrl.replace(/\/+$/, '')))
+    .then(sendResponse, () => sendResponse(null));
+  return true; // the answer comes later
 });

@@ -1,5 +1,6 @@
 import { getSettings, openerUrl } from './lib/settings.js';
 import { parseTarget } from './lib/target.js';
+import { beeHealth } from './lib/bee.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = await getSettings();
@@ -21,11 +22,10 @@ $('address').addEventListener('input', () => {
 
 $('options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
-try {
-  const response = await fetch(`${bee}/health`, { cache: 'no-store', signal: AbortSignal.timeout(2500) });
-  const { version } = await response.json();
-  $('status').textContent = `Bee ${String(version).split('-')[0]} is running at ${bee}.`;
-} catch {
+const { reachable, version } = await beeHealth();
+if (reachable) {
+  $('status').textContent = `Bee${version ? ` ${version.split('-')[0]}` : ''} is running at ${bee}.`;
+} else {
   $('status').textContent = `No Bee node answers at ${bee}.`;
   $('status').className = 'error';
 }

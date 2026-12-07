@@ -3,7 +3,14 @@
   "name": "Swarm Bee Redirect",
   "version": "0.1.0",
   "description": "Opens .eth names, bzz:// links and Swarm web-proxy links directly through your own Bee node.",
-  "minimum_chrome_version": "116",
+  "minimum_chrome_version": "121",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "swarm-bee-redirect@petfold",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["browsingActivity"] }
+    }
+  },
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
@@ -24,6 +31,7 @@
   "optional_host_permissions": ["*://*/*"],
   "background": {
     "service_worker": "background.js",
+    "scripts": ["background.js"],
     "type": "module"
   },
   "action": {

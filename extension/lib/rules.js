@@ -68,7 +68,7 @@ export async function syncRules() {
 
 /** Stops intercepting one proxy host for the rest of the session (e.g. a site that is on IPFS, not Swarm). */
 export async function allowHostForSession(host) {
-  const [existing] = await dnr.getSessionRules({ ruleIds: [RULE_SESSION_HOSTS] });
+  const existing = (await dnr.getSessionRules()).find((rule) => rule.id === RULE_SESSION_HOSTS);
   const hosts = new Set(existing?.condition.requestDomains ?? []);
   hosts.add(host);
   await dnr.updateSessionRules({
@@ -84,7 +84,7 @@ export async function allowHostForSession(host) {
   });
 }
 
-/** Lets the next navigation of one tab reach `host` untouched; the service worker clears it afterwards. */
+/** Lets the next navigation of one tab reach `host` untouched; the background clears it afterwards. */
 export async function allowOnce(tabId, host) {
   const id = RULE_ONE_SHOT_BASE + tabId;
   await dnr.updateSessionRules({
