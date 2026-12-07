@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Swarm Bee Redirect</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body class="popup">
+    <form id="open">
+      <label for="address">Open through your Bee node</label>
+      <div class="row">
+        <input type="text" id="address" placeholder="name.eth, bzz://… or a Swarm hash" spellcheck="false" autocomplete="off" autofocus />
+        <button class="primary">Open</button>
+      </div>
+      <p id="error" class="error" hidden>Enter a .eth name, a bzz:// link or a Swarm reference.</p>
+    </form>
+    <p id="status" class="hint" style="margin-top: 14px">Checking your Bee node…</p>
+    <p class="hint">In the address bar, type <code>bzz</code>, press Tab, then the name.</p>
+    <button type="button" id="options" class="link">Options</button>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Swarm Bee Redirect options</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body class="page">
+    <p class="eyebrow">Swarm Bee Redirect</p>
+    <h1>Options</h1>
+    <p class="hint">
+      Addresses ending in <code>.eth</code> and <code>bzz://</code> links always open through your Bee node. The settings
+      below cover the rest.
+    </p>
+
+    <form id="form">
+      <div class="field">
+        <label for="beeUrl">Bee node address</label>
+        <input type="url" id="beeUrl" required spellcheck="false" />
+        <p class="hint">The Bee API, normally <code>http://localhost:1633</code>.</p>
+      </div>
+
+      <h2>Web proxies</h2>
+      <div class="field">
+        <label for="proxyMode">Links to web proxies of Swarm sites</label>
+        <select id="proxyMode">
+          <option value="ask">Ask me</option>
+          <option value="bee">Always load directly from my Bee node</option>
+          <option value="proxy">Leave them alone</option>
+        </select>
+        <p class="hint" id="sessionNote" hidden></p>
+      </div>
+      <div class="field">
+        <label for="gateways">Proxies, one per line</label>
+        <textarea id="gateways" rows="6" spellcheck="false"></textarea>
+        <p class="hint">
+          <code>eth.limo</code> covers addresses like <code>name.eth.limo</code>; <code>bzz.link</code> covers
+          <code>name.bzz.link</code>. Add <code>/bzz</code> for proxies that put the name in the path, as in
+          <code>api.gateway.ethswarm.org/bzz</code>. Sites that are not stored on Swarm always stay on the proxy.
+        </p>
+      </div>
+
+      <h2>Name lookup</h2>
+      <div class="field">
+        <label for="rpcUrls">Ethereum RPC endpoints, one per line</label>
+        <textarea id="rpcUrls" rows="4" spellcheck="false"></textarea>
+        <p class="hint">
+          Used to look up <code>.eth</code> names. They see which names you open. With two or more, an answer counts
+          only when two of them agree.
+        </p>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" id="keepName" /> Keep the .eth name in the address when Bee can resolve it</label>
+        <p class="hint">
+          Gives <code>…/bzz/name.eth/</code> instead of <code>…/bzz/&lt;hash&gt;/</code>. Slower: Bee then looks the name
+          up again for every file of the site.
+        </p>
+      </div>
+
+      <h2>Address bar</h2>
+      <div class="field">
+        <label class="check"><input type="checkbox" id="catchSearch" /> Open typed .eth names and bzz:// addresses instead of searching for them</label>
+        <p class="hint">
+          Browsers treat <code>name.eth</code> as a search. With this on, the search page is replaced by the site.
+        </p>
+      </div>
+
+      <p id="message" class="hint" role="status" style="margin-top: 24px"></p>
+      <div class="actions">
+        <button class="primary">Save</button>
+        <button type="button" id="reset">Restore defaults</button>
+      </div>
+    </form>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

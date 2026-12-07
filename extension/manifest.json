@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "Swarm Bee Redirect",
+  "version": "0.1.0",
+  "description": "Opens .eth names, bzz:// links and Swarm web-proxy links directly through your own Bee node.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": ["declarativeNetRequestWithHostAccess", "storage", "webNavigation"],
+  "host_permissions": [
+    "*://*.eth/*",
+    "*://*.eth.limo/*",
+    "*://*.eth.link/*",
+    "*://*.bzz.link/*",
+    "*://*.bzz.limo/*",
+    "*://api.gateway.ethswarm.org/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": ["*://*/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open a Swarm site through your Bee node",
+    "default_popup": "popup.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "omnibox": {
+    "keyword": "bzz"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["resolve.html"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; frame-ancestors 'none'"
+  }
+}
