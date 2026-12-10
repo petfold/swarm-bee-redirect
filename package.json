@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test \"test/unit/*.test.js\"",
     "test:e2e": "node test/e2e/run.mjs",
-    "test:e2e:firefox": "BROWSER=firefox node test/e2e/run.mjs"
+    "test:e2e:firefox": "BROWSER=firefox node test/e2e/run.mjs",
+    "pack": "node scripts/pack.mjs"
   }
 }

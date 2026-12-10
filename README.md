@@ -154,6 +154,16 @@ For Firefox, the manifest declares that the extension transmits *browsing
 activity*: the `.eth` names you open go to the Ethereum RPC endpoints for the
 lookup. Nothing is sent to the author of the extension.
 
+## Packaging
+
+```sh
+npm run pack                # dist/swarm-bee-redirect-<version>.zip
+```
+
+The zip holds the contents of the `extension` folder with `manifest.json` at the
+top level. The Chrome Web Store and addons.mozilla.org take the same file. Raise
+`version` in `extension/manifest.json` before every new submission.
+
 ## Tests
 
 ```sh
