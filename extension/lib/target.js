@@ -146,8 +146,32 @@ export function proxyHostOf(url, gateways) {
 export const beeUrlFor = (beeUrl, id, rest = '/') => `${beeUrl.replace(/\/+$/, '')}/bzz/${id}${rest}`;
 
 /**
+ * The folder of the Swarm site that `url` shows on the Bee node at `beeUrl`,
+ * e.g. "http://localhost:1633/bzz/<id>/", or null when `url` is not such a page.
+ */
+export function siteBaseOf(url, beeUrl) {
+  const prefix = `${beeUrl.replace(/\/+$/, '')}/bzz/`;
+  if (!String(url).startsWith(prefix)) return null;
+  const id = /^[^/?#]+/.exec(url.slice(prefix.length))?.[0];
+  return id ? `${prefix}${id}/` : null;
+}
+
+/**
+ * A regular expression (RE2, no look-ahead) for every address on the Bee node
+ * that is not under /bzz/; group 1 is what follows the node's address and "/".
+ * A site asks for such an address when it names its files from the root
+ * ("/style.css"), which under /bzz/<id>/ points outside the site.
+ */
+export function outsideSiteRegex(beeUrl) {
+  const bee = beeUrl.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return `^${bee}/(|[^b].*|b|b[^z].*|bz|bz[^z].*|bzz|bzz[^/].*)$`;
+}
+
+/**
  * Finds address-bar text that the browser turned into a web search (…?q=name.eth
  * or …?q=bzz://…). A bare hex string is left alone: it may be any kind of hash.
+ * Text that starts with the "bzz" keyword and a space also counts: the browser
+ * searches for it when the keyword did not take, for instance after a leading space.
  */
 export function typedTargetFromSearch(url) {
   let parsed;
@@ -158,10 +182,11 @@ export function typedTargetFromSearch(url) {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
   for (const value of parsed.searchParams.values()) {
-    const text = value.trim();
+    const keyword = /^\s*bzz\s+(\S+)\s*$/i.exec(value);
+    const text = keyword ? keyword[1] : value.trim();
     if (/\s/.test(text) || /^https?:/i.test(text)) continue;
     const target = parseTarget(text, []);
-    if (target && (target.kind === 'ens' || /^bzz:\/\//i.test(text))) return text;
+    if (target && (keyword || target.kind === 'ens' || /^bzz:\/\//i.test(text))) return text;
   }
   return null;
 }

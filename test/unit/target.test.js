@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTarget, cidToRef, proxyHostOf, beeUrlFor, typedTargetFromSearch, splitGateways, isValidGateway } from '../../extension/lib/target.js';
+import { parseTarget, cidToRef, proxyHostOf, beeUrlFor, typedTargetFromSearch, splitGateways, isValidGateway, siteBaseOf, outsideSiteRegex } from '../../extension/lib/target.js';
 import { DEFAULTS } from '../../extension/lib/settings.js';
 
 const GATEWAYS = DEFAULTS.gateways;
@@ -115,6 +115,34 @@ test('typedTargetFromSearch finds address-bar text inside a search URL', () => {
   assert.equal(typedTargetFromSearch(`https://www.google.com/search?q=${REF}`), null); // any kind of hash
   assert.equal(typedTargetFromSearch('https://www.google.com/search?q=https%3A%2F%2Ffoo.eth%2F'), null);
   assert.equal(typedTargetFromSearch('chrome://newtab/?q=foo.eth'), null);
+});
+
+test('typedTargetFromSearch accepts the "bzz" keyword when the browser searched for it', () => {
+  assert.equal(typedTargetFromSearch('https://www.google.com/search?q=bzz+meinhard.eth'), 'meinhard.eth');
+  assert.equal(typedTargetFromSearch('https://duckduckgo.com/?q=%20bzz%20%20bzz%3A%2F%2Fmeinhard.eth%2Fa'), 'bzz://meinhard.eth/a');
+  assert.equal(typedTargetFromSearch(`https://search.brave.com/search?q=bzz+${REF}`), REF);
+  assert.equal(typedTargetFromSearch('https://www.google.com/search?q=bzz+token+price'), null);
+  assert.equal(typedTargetFromSearch('https://www.google.com/search?q=bzz+price'), null);
+});
+
+test('addresses outside a site folder on the Bee node', () => {
+  const bee = 'http://localhost:1633';
+  assert.equal(siteBaseOf(`${bee}/bzz/${REF}/a/b.html?x#y`, bee + '/'), `${bee}/bzz/${REF}/`);
+  assert.equal(siteBaseOf(`${bee}/bzz/meinhard.eth`, bee), `${bee}/bzz/meinhard.eth/`);
+  assert.equal(siteBaseOf(`${bee}/bzz/`, bee), null);
+  assert.equal(siteBaseOf(`${bee}/health`, bee), null);
+  assert.equal(siteBaseOf(`http://localhost:16330/bzz/${REF}/`, bee), null);
+
+  const outside = new RegExp(outsideSiteRegex(bee + '/'));
+  const tail = (path) => outside.exec(bee + path)?.[1];
+  assert.equal(tail('/public/nodes.json?v=1'), 'public/nodes.json?v=1');
+  assert.equal(tail('/'), '');
+  assert.equal(tail('/bundle.js'), 'bundle.js');
+  assert.equal(tail('/bzzz/x'), 'bzzz/x');
+  assert.equal(tail('/bzz'), 'bzz');
+  assert.equal(tail(`/bzz/${REF}/public/nodes.json`), undefined);
+  assert.equal(outside.exec('http://localhost:16330/x'), null);
+  assert.equal(outside.exec('http://localhostx1633/x'), null);
 });
 
 test('proxy list entries', () => {

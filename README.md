@@ -121,8 +121,19 @@ The *keep the name* option gives `…/bzz/name.eth/` anyway when Bee can resolve
   the Bee port in general, not only through this extension. Open sites you trust.
 - Only ASCII `.eth` names. International and emoji names are left to the proxy.
 - Names whose records are kept off-chain (CCIP-Read) are not followed.
-- Site assets with absolute paths (`/style.css`) do not work under `/bzz/<reference>/`;
-  that is a property of path-based hosting.
+
+### Sites that name their files from the root
+
+A site under `/bzz/<reference>/` that asks for `/style.css` or links to `/about`
+would get an address outside its own folder, which Bee answers with a 404. While
+a tab shows a Swarm site, the extension sends every address on the Bee node that
+is not under `/bzz/` back into that site's folder. Two things follow from this:
+
+- A site in such a tab cannot call the rest of the Bee API (`/stamps`, `/bytes`
+  and so on); only `/bzz/…` addresses pass. Requests from a site's service
+  worker are not covered.
+- Typing a Bee API address such as `localhost:1633/health` into a tab that shows
+  a Swarm site opens that path inside the site. Use a new tab.
 
 ## Permissions
 

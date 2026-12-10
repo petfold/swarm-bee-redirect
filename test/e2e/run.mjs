@@ -150,6 +150,29 @@ try {
     check('http://meinhard.eth/ opens from Bee by reference', state.ok && state.title === 'Swarmenstein', describe(state));
   });
 
+  await scenario('a site that names its files from the root', async (tab) => {
+    await go(tab, 'http://meinhard.eth/');
+    await settle(tab, atBee(MEINHARD_REF));
+    const fetched = await evaluate(tab, 'fetch("/public/nodes.json").then((r) => r.status + " " + r.url)');
+    check('"/public/nodes.json" is fetched from inside the site', fetched === `200 ${BEE}/bzz/${MEINHARD_REF}/public/nodes.json`, `got ${fetched}`);
+    const inside = await evaluate(tab, 'fetch("public/nodes.json").then((r) => r.status + " " + r.url)');
+    check('addresses inside the site are untouched', inside === `200 ${BEE}/bzz/${MEINHARD_REF}/public/nodes.json`, `got ${inside}`);
+    const play = 'document.getElementById("play-button").classList.contains("hidden")';
+    for (let i = 0; i < 80 && (await evaluate(tab, play)); i++) await sleep(250);
+    await click(tab, '#play-button');
+    for (let i = 0; i < 40 && !(await evaluate(tab, play)); i++) await sleep(250);
+    check('the game on meinhard.eth starts when Play is clicked', await evaluate(tab, play), 'the Play button is still showing');
+    await evaluate(tab, 'void (location.href = "/index.html?x=1")');
+    let state = await settle(tab, atBee(MEINHARD_REF, '/index.html?x=1'));
+    check('a link to "/index.html?x=1" stays inside the site', state.ok, describe(state));
+    await go(tab, `${LOCAL}/links.html`);
+    await settle(tab, ({ title }) => title === 'Links');
+    await go(tab, `${BEE}/health`);
+    await sleep(1500);
+    state = await info(tab);
+    check('a tab that left the site reaches the Bee API again', state.url === `${BEE}/health`, describe(state));
+  });
+
   await scenario('.eth host, ENSv2 name that Bee cannot resolve', async (tab) => {
     await go(tab, 'http://ethonswarm.eth/#/settings');
     const state = await settle(tab, atBee(ETHONSWARM_REF, '/#/settings'));
@@ -190,6 +213,13 @@ try {
     await type(tab, 'ethonswarm.eth');
     state = await settle(tab, atBee(ETHONSWARM_REF));
     check('typed "ethonswarm.eth" opens from Bee', state.ok, describe(state));
+
+    // Firefox does nothing at all with this text: no search, no navigation, no keyword event.
+    if (!browser.realAddressBar) {
+      await type(tab, ' bzz meinhard.eth');
+      state = await settle(tab, atBee(MEINHARD_REF));
+      check('a search for " bzz meinhard.eth" (keyword after a space) opens from Bee', state.ok, describe(state));
+    }
 
     await go(tab, `${LOCAL}/search?q=meinhard.eth`);
     await sleep(2500);
@@ -286,7 +316,7 @@ try {
     // With Brave's own ENS support switched on, Brave opens IPFS names itself before the extension is asked.
     if (process.env.BRAVE_ENS === '3') return;
     await go(tab, 'http://vitalik.eth/');
-    state = await settle(tab, ({ title }) => title === 'vitalik.eth is not on Swarm');
+    state = await settle(tab, ({ title }) => title === 'vitalik.eth is not on Swarm yet');
     check('an IPFS name gets an explanation', state.ok, describe(state));
     await screenshot(tab, 'not-swarm');
     await pressButton(tab, 'Open on eth.limo instead');

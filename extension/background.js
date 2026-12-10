@@ -1,6 +1,6 @@
 import { getSettings, openerUrl } from './lib/settings.js';
-import { syncRules, clearAllowOnce } from './lib/rules.js';
-import { typedTargetFromSearch, parseTarget, beeUrlFor } from './lib/target.js';
+import { syncRules, clearAllowOnce, setSiteBase } from './lib/rules.js';
+import { typedTargetFromSearch, parseTarget, beeUrlFor, siteBaseOf } from './lib/target.js';
 
 // ---------------------------------------------------------- redirect rules
 
@@ -36,8 +36,19 @@ chrome.omnibox.onInputEntered.addListener((text, disposition) => {
 const webUrls = { url: [{ schemes: ['http', 'https'] }] };
 const pendingTyped = new Map(); // tab id -> typed text, remembered across search-engine redirects
 
+// Which Swarm site a tab shows, for addresses the site names from its root (lib/rules.js).
+// Set as early as possible, so the rule is there before the page asks for its files.
+// A tab is only taken off its site once it shows something else: a link to "/page"
+// first heads for an address outside the site, and the rule is what brings it back.
+async function trackSite(details, committed) {
+  const bee = (await getSettings()).beeUrl;
+  const base = siteBaseOf(details.url, bee);
+  if (base || committed) await setSiteBase(details.tabId, base, bee);
+}
+
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0) return;
+  trackSite(details, false);
   const typed = typedTargetFromSearch(details.url);
   if (typed) pendingTyped.set(details.tabId, typed);
   else pendingTyped.delete(details.tabId);
@@ -62,6 +73,7 @@ function rescueEthHost(details) {
 chrome.webNavigation.onCommitted.addListener(async (details) => {
   if (details.frameId !== 0) return;
   clearAllowOnce(details.tabId);
+  trackSite(details, true);
   if (rescueEthHost(details)) return;
 
   const typed = pendingTyped.get(details.tabId) ?? typedTargetFromSearch(details.url);
@@ -81,6 +93,7 @@ chrome.webNavigation.onErrorOccurred.addListener((details) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   pendingTyped.delete(tabId);
   clearAllowOnce(tabId);
+  setSiteBase(tabId, null);
 });
 
 // ----------------------------------------------------- bzz:// navigations

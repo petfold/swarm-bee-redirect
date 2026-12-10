@@ -139,8 +139,14 @@ async function main() {
       offchain: ' keeps its records outside the Ethereum chain, which this extension does not follow.',
     };
     return show({
-      title: `${label} is not on Swarm`,
-      detail: [code(target.id), lookup.protocol ? ` points to ${lookup.protocol}, which a Bee node cannot serve.` : why[lookup.reason]],
+      // "yet" only for a name that exists: its owner can still put the site on Swarm.
+      title: `${label} is not on Swarm${lookup.reason === 'not-found' ? '' : ' yet'}`,
+      detail: [
+        code(target.id),
+        lookup.protocol
+          ? ` points to ${lookup.protocol}, which a Bee node cannot serve. Please ask the site owner to upgrade it to Swarm. Until then, you can use a proxy:`
+          : why[lookup.reason],
+      ],
       actions: lookup.reason === 'not-found' ? [] : [{ ...useProxy, primary: true }],
     });
   }
