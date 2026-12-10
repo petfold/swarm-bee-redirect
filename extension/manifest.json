@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Swarm Bee Redirect",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Opens .eth names, bzz:// links and Swarm web-proxy links directly through your own Bee node.",
   "minimum_chrome_version": "121",
   "browser_specific_settings": {
