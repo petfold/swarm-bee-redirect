@@ -335,6 +335,10 @@ try {
     await go(tab, 'http://zz-no-such-name-93417.eth/');
     let state = await settle(tab, ({ title }) => title === 'zz-no-such-name-93417.eth is not on Swarm');
     check('an unregistered name gets an explanation', state.ok, describe(state));
+    await go(tab, page('resolve.html') + '?open=ethswarm.eth');
+    state = await settle(tab, ({ title }) => title === 'ethswarm.eth is not on Swarm yet');
+    const buttons = await evaluate(tab, 'document.querySelectorAll("button").length');
+    check('a name without a content record gets an explanation and no proxy link', state.ok && buttons === 0, `${describe(state)}, ${buttons} button(s)`);
     // With Brave's own ENS support switched on, Brave opens IPFS names itself before the extension is asked.
     if (process.env.BRAVE_ENS === '3') return;
     await go(tab, 'http://vitalik.eth/');

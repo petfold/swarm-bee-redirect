@@ -147,7 +147,8 @@ async function main() {
           ? ` points to ${lookup.protocol}, which a Bee node cannot serve. Please ask the site owner to upgrade it to Swarm. Until then, you can use a proxy:`
           : why[lookup.reason],
       ],
-      actions: lookup.reason === 'not-found' ? [] : [{ ...useProxy, primary: true }],
+      // A proxy has nothing to show either for a name without a content record.
+      actions: lookup.reason === 'not-found' || lookup.reason === 'no-record' ? [] : [{ ...useProxy, primary: true }],
     });
   }
 
