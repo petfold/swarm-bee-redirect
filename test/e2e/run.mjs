@@ -84,6 +84,12 @@ async function settle(tab, test, timeoutMs = 45_000) {
   return state;
 }
 
+/** Waits until the page in the tab has finished loading. */
+async function loaded(tab, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && (await evaluate(tab, 'document.readyState').catch(() => '')) !== 'complete') await sleep(150);
+}
+
 const pressButton = (tab, label) =>
   evaluate(tab, `[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
 
@@ -269,6 +275,8 @@ try {
     const saved = await inExtension('chrome.storage.local.get("proxyMode").then((s) => s.proxyMode)');
     check('"Remember this decision" saves the answer', saved === 'proxy', `saved proxyMode: ${saved}`);
 
+    // Firefox drops a navigation that the test driver starts while this page is still loading.
+    await loaded(tab);
     await go(tab, 'https://meinhard.eth.limo/');
     state = await settle(tab, ({ url, title }) => url === 'https://meinhard.eth.limo/' && title === 'Swarmenstein');
     check('later proxy links are left alone', state.ok, describe(state));
