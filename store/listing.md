@@ -113,11 +113,18 @@ With a node running, try: swarm.eth/ in the address bar, the keyword "bzz meinha
 No build step: the package is the source. lib/ens.js contains its own keccak-256 and ABI code, so there are no third-party libraries.
 ```
 
-## Screenshots still to make
+## Screenshots
 
-Chrome wants 1280×800 or 640×400; Firefox takes any size.
+In `store/screenshots`, 1280×800 as the Chrome Web Store asks, except the popup.
+Retake them with `SHOTS=store/screenshots SHOT_SIZE=1280x800 npm run test:e2e`.
 
-1. A Swarm site open at `http://localhost:1633/bzz/…` after typing `swarm.eth`.
-2. The question "Replace proxy links with direct Bee calls?".
-3. The toolbar popup showing that the Bee node is running.
-4. The options page.
+| File | Shows | Caption |
+| --- | --- | --- |
+| `01-site.png` | swarm.eth loaded from the Bee node | A Swarm site loaded from your own Bee node |
+| `02-ask.png` | the proxy question | Asks once whether proxy links should load from your node |
+| `03-not-swarm.png` | a name that points to IPFS | Names that are not on Swarm are explained, with a way on |
+| `04-bee-down.png` | Bee not running | Tells you when your Bee node is not answering |
+| `06-options.png` | the options page | Bee address, proxies and RPC endpoints are yours to set |
+| `05-popup.png` | the toolbar popup (340×230, Firefox only) | Open a name from the toolbar |
+
+They come from a headless browser, so none shows the address bar.

@@ -8,6 +8,7 @@
 // real ENS names (meinhard.eth, ethonswarm.eth, vitalik.eth) and visits real
 // web proxies. Set SHOTS=/some/dir to keep screenshots of the extension pages,
 // ONLY="part of a scenario name" to run just the scenarios that match.
+// SHOT_SIZE=1280x800 sets the size of those screenshots.
 // PROFILE_BASE is where the throw-away browser profile goes; a snap-packaged
 // Chromium cannot see /tmp and needs the folder shown above.
 
@@ -86,9 +87,13 @@ async function settle(tab, test, timeoutMs = 45_000) {
 const pressButton = (tab, label) =>
   evaluate(tab, `[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
 
+// SHOT_SIZE=1280x800 gives screenshots the size the Chrome Web Store asks for.
+const [shotWidth, shotHeight] = (process.env.SHOT_SIZE ?? '').split('x').map(Number);
+const SHOT_SIZE = shotHeight ? { width: shotWidth, height: shotHeight } : undefined;
 let shot = 0;
 async function screenshot(tab, name, viewport) {
   if (!process.env.SHOTS) return;
+  viewport ??= SHOT_SIZE;
   writeFileSync(join(process.env.SHOTS, `${String(++shot).padStart(2, '0')}-${name}.png`), await browser.screenshot(tab, viewport));
 }
 
@@ -149,6 +154,15 @@ try {
     const state = await settle(tab, atBee(MEINHARD_REF));
     check('http://meinhard.eth/ opens from Bee by reference', state.ok && state.title === 'Swarmenstein', describe(state));
   });
+
+  if (process.env.SHOTS) {
+    await scenario('screenshot of a site', async (tab) => {
+      await go(tab, page('resolve.html') + '?open=swarm.eth');
+      await settle(tab, ({ url }) => url.startsWith(`${BEE}/bzz/`));
+      await sleep(12_000); // let the site finish drawing
+      await screenshot(tab, 'site');
+    });
+  }
 
   await scenario('a site that names its files from the root', async (tab) => {
     await go(tab, 'http://meinhard.eth/');
