@@ -17,13 +17,23 @@ Path, query and `#fragment` are carried over.
 
 ## Install
 
+The extension is not in the browser stores yet. Download
+`swarm-bee-redirect-<version>.zip` from the
+[latest release](https://github.com/petfold/swarm-bee-redirect/releases/latest)
+and follow the steps for your browser. To work on the code instead, clone the
+repository and use its `extension` folder wherever the steps say "folder" or
+"zip".
+
 ### Chrome, Chromium, Brave, Edge (version 121 or later)
 
-1. Open `chrome://extensions` (or `brave://extensions`).
-2. Switch on **Developer mode**.
-3. Click **Load unpacked** and choose the `extension` folder of this project.
+1. Unzip the downloaded file into a folder that you will keep; the browser
+   loads the extension from there every time it starts.
+2. Open `chrome://extensions` (or `brave://extensions`).
+3. Switch on **Developer mode**.
+4. Click **Load unpacked** and choose that folder.
 
-After changing the code, press the reload arrow on the extension's card.
+To update, download the new zip, unzip it over the same folder, and press the
+reload arrow on the extension's card.
 
 **Brave:** Brave has its own handling for `.eth` addresses, which looks every
 name up through a third-party server and cannot open Swarm sites. The extension
@@ -34,14 +44,14 @@ works with any setting, but it is cleaner switched off:
 ### Firefox (version 140 or later)
 
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on…** and choose `extension/manifest.json`.
+2. Click **Load Temporary Add-on…** and choose the downloaded zip.
 
-A temporary add-on is removed when Firefox closes. Release versions of Firefox
-install an add-on for good only when Mozilla has signed it, which this project
-has not had done yet. To get a signed package, zip the *contents* of the
-`extension` folder and submit the file at
-[addons.mozilla.org](https://addons.mozilla.org/developers/), either for the
-public listing or for distributing it yourself.
+A temporary add-on is removed when Firefox closes, so these two steps are needed
+after every start. Release versions of Firefox install an add-on for good only
+when Mozilla has signed it, which this project has not had done yet. Firefox
+Developer Edition, Nightly and ESR can install it for good without a signature:
+set `xpinstall.signatures.required` to `false` in `about:config`, then use
+*Install Add-on From File…* in `about:addons`.
 
 To make Firefox treat a typed `name.eth` as an address instead of searching for
 it, open `about:config` and add the boolean setting
